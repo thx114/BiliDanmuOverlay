@@ -8,7 +8,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>BiliDanmuOverlay</AssemblyName>
     <RootNamespace>BiliDanmuOverlay</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <PublishSingleFile>false</PublishSingleFile>
     <!-- Ultra-low memory GC configuration for a background gaming overlay -->
