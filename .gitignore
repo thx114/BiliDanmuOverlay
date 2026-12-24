@@ -1,0 +1,23 @@
+# .NET / WPF build artifacts
+bin/
+obj/
+publish/
+artifacts/
+*.zip
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Logs & temporary files
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
