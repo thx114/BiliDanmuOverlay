@@ -9,10 +9,11 @@ namespace BiliDanmuOverlay.Services;
 
 public sealed record RoomInfoResult(
     long RealRoomId,
+    long AnchorUid,
     string Title,
     string AnchorName,
     int LiveStatus,
-    int WatchedCount);
+    int OnlineCount);
 
 public sealed record DanmuHostInfo(string Host, int WssPort);
 
@@ -176,9 +177,10 @@ public sealed class BiliApiClient : IDisposable
         await EnsureBuvidAsync(ct).ConfigureAwait(false);
 
         long realRoomId = roomId;
+        long anchorUid = 0;
         int liveStatus = 0;
 
-        // 1. Resolve short room ID to real room ID
+        // 1. Resolve short room ID to real room ID & anchor UID
         using (var initReq = CreateRequest(HttpMethod.Get, $"https://api.live.bilibili.com/room/v1/Room/room_init?id={roomId}"))
         using (var initResp = await _http.SendAsync(initReq, ct).ConfigureAwait(false))
         {
@@ -195,54 +197,71 @@ public sealed class BiliApiClient : IDisposable
             {
                 if (data.TryGetProperty("room_id", out var rid) && rid.TryGetInt64(out long r))
                     realRoomId = r;
+                if (data.TryGetProperty("uid", out var uidProp) && uidProp.TryGetInt64(out long u))
+                    anchorUid = u;
                 if (data.TryGetProperty("live_status", out var ls) && ls.TryGetInt32(out int status))
                     liveStatus = status;
             }
         }
 
-        // 2. Fetch title, anchor name, watched count
+        // 2. Fetch room title and live status via public Room/get_info (not blocked by -352)
         string title = $"房间 {realRoomId}";
         string anchorName = string.Empty;
-        int watched = 0;
+        int onlineCount = -1;
 
         try
         {
             using var infoReq = CreateRequest(
                 HttpMethod.Get,
-                $"https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom?room_id={realRoomId}");
+                $"https://api.live.bilibili.com/room/v1/Room/get_info?room_id={realRoomId}");
             using var infoResp = await _http.SendAsync(infoReq, ct).ConfigureAwait(false);
             if (infoResp.IsSuccessStatusCode)
             {
                 using var doc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
                 if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
                 {
-                    if (data.TryGetProperty("room_info", out var ri))
-                    {
-                        if (ri.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String)
-                            title = t.GetString() ?? title;
-                        if (ri.TryGetProperty("live_status", out var ls) && ls.TryGetInt32(out int s))
-                            liveStatus = s;
-                    }
-                    if (data.TryGetProperty("anchor_info", out var ai) &&
-                        ai.TryGetProperty("base_info", out var bi) &&
-                        bi.TryGetProperty("uname", out var u) && u.ValueKind == JsonValueKind.String)
-                    {
-                        anchorName = u.GetString() ?? string.Empty;
-                    }
-                    if (data.TryGetProperty("watched_show", out var ws) &&
-                        ws.TryGetProperty("num", out var num) && num.TryGetInt32(out int w))
-                    {
-                        watched = w;
-                    }
+                    if (data.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String)
+                        title = t.GetString() ?? title;
+                    if (data.TryGetProperty("uid", out var uidProp) && uidProp.TryGetInt64(out long u) && u > 0)
+                        anchorUid = u;
+                    if (data.TryGetProperty("live_status", out var ls) && ls.TryGetInt32(out int s))
+                        liveStatus = s;
                 }
             }
         }
         catch
         {
-            // Room metadata is nice-to-have; don't block connecting if this fails
+            // Room metadata is best-effort
         }
 
-        return new RoomInfoResult(realRoomId, title, anchorName, liveStatus, watched);
+        // 3. Fetch initial real-time room viewer count
+        if (anchorUid > 0)
+        {
+            try
+            {
+                using var rankReq = CreateRequest(
+                    HttpMethod.Get,
+                    $"https://api.live.bilibili.com/xlive/general-interface/v1/rank/getOnlineGoldRank?ruid={anchorUid}&roomId={realRoomId}&page=1&pageSize=1",
+                    $"https://live.bilibili.com/{realRoomId}");
+                using var rankResp = await _http.SendAsync(rankReq, ct).ConfigureAwait(false);
+                if (rankResp.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await rankResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                    if (doc.RootElement.TryGetProperty("data", out var data) &&
+                        data.TryGetProperty("onlineNum", out var num) &&
+                        num.TryGetInt32(out int cnt))
+                    {
+                        onlineCount = cnt;
+                    }
+                }
+            }
+            catch
+            {
+                // Will be updated live via WebSocket ONLINE_RANK_COUNT
+            }
+        }
+
+        return new RoomInfoResult(realRoomId, anchorUid, title, anchorName, liveStatus, onlineCount);
     }
 
     public async Task<DanmuServerInfo> GetDanmuInfoAsync(long realRoomId, CancellationToken ct = default)

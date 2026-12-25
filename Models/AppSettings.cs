@@ -34,7 +34,8 @@ public sealed class AppSettings
     public double MessageLifetimeSeconds { get; set; } = 12.0;
     public int MaxMessages { get; set; } = 100;
 
-    // Filtering
+    // Filtering & HUD
+    public bool ShowRoomCount { get; set; } = true;
     public bool ShowMedal { get; set; } = true;
     public bool ShowTimestamp { get; set; } = false;
     public bool ShowGift { get; set; } = true;

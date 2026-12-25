@@ -167,13 +167,14 @@
                     <StackPanel>
                         <TextBlock Text="弹幕与消息过滤" FontSize="14" FontWeight="SemiBold" Foreground="#A78BFA" Margin="0,0,0,10" />
                         <UniformGrid Columns="2">
+                            <CheckBox x:Name="ShowRoomCountCheck" Content="常驻显示房间人数（仅数字）" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <CheckBox x:Name="ShowMedalCheck" Content="显示粉丝勋章牌子" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <CheckBox x:Name="ShowTimestampCheck" Content="显示消息时间" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <CheckBox x:Name="ShowGiftCheck" Content="显示礼物消息" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <CheckBox x:Name="HideFreeGiftCheck" Content="屏蔽免费/银瓜子礼物" Foreground="#E2E8F0" Margin="0,0,0,8" />
-                            <CheckBox x:Name="ShowSuperChatCheck" Content="显示醒目留言 (SC)" Foreground="#E2E8F0" Margin="0,0,0,4" />
+                            <CheckBox x:Name="ShowSuperChatCheck" Content="显示醒目留言 (SC)" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <CheckBox x:Name="ShowGuardCheck" Content="显示上舰 / 续费提醒" Foreground="#E2E8F0" Margin="0,0,0,4" />
-                            <CheckBox x:Name="ShowInteractCheck" Content="显示进房 / 关注提示" Foreground="#E2E8F0" Margin="0,4,0,0" />
+                            <CheckBox x:Name="ShowInteractCheck" Content="显示进房 / 关注提示" Foreground="#E2E8F0" Margin="0,0,0,4" />
                         </UniformGrid>
                     </StackPanel>
                 </Border>

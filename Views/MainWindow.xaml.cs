@@ -61,6 +61,7 @@ public partial class MainWindow : Window
 
         _danmuClient.MessageReceived += OnDanmuMessageReceived;
         _danmuClient.ConnectionStateChanged += OnConnectionStateChanged;
+        _danmuClient.RoomCountUpdated += OnRoomCountUpdated;
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -395,6 +396,7 @@ public partial class MainWindow : Window
             _settings.FontSize,
             _settings.ShowMedal,
             _settings.ShowTimestamp,
+            _settings.ShowRoomCount,
             _settings.MaxMessages);
 
         UpdateInputHints();
@@ -466,6 +468,11 @@ public partial class MainWindow : Window
     {
         DanmuSurface.Clear();
         _expireTimer.Stop();
+    }
+
+    private void OnRoomCountUpdated(int count)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => DanmuSurface.SetRoomCount(count));
     }
 
     private void OnConnectionStateChanged(string status, bool connected)

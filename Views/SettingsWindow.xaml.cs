@@ -58,6 +58,7 @@ public partial class SettingsWindow : Window
         SendHotkeyBox.Text = _draftSendHotkey.DisplayText;
         LockHotkeyBox.Text = _draftLockHotkey.DisplayText;
 
+        ShowRoomCountCheck.IsChecked = _settings.ShowRoomCount;
         ShowMedalCheck.IsChecked = _settings.ShowMedal;
         ShowTimestampCheck.IsChecked = _settings.ShowTimestamp;
         ShowGiftCheck.IsChecked = _settings.ShowGift;
@@ -375,6 +376,7 @@ public partial class SettingsWindow : Window
     {
         _settings.SendHotkey = _draftSendHotkey.Clone();
         _settings.LockHotkey = _draftLockHotkey.Clone();
+        _settings.ShowRoomCount = ShowRoomCountCheck.IsChecked == true;
         _settings.ShowMedal = ShowMedalCheck.IsChecked == true;
         _settings.ShowTimestamp = ShowTimestampCheck.IsChecked == true;
         _settings.ShowGift = ShowGiftCheck.IsChecked == true;

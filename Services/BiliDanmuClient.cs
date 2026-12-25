@@ -37,6 +37,7 @@ public sealed class BiliDanmuClient : IDisposable
     public event Action<DanmuMessage>? MessageReceived;
     public event Action<string, bool>? ConnectionStateChanged;
     public event Action<RoomInfoResult>? RoomInfoUpdated;
+    public event Action<int>? RoomCountUpdated;
 
     public BiliDanmuClient(BiliApiClient api, AppSettings settings)
     {
@@ -73,6 +74,7 @@ public sealed class BiliDanmuClient : IDisposable
 
         IsConnected = false;
         CurrentRealRoomId = 0;
+        RoomCountUpdated?.Invoke(-1);
         ConnectionStateChanged?.Invoke("未连接", false);
     }
 
@@ -90,6 +92,8 @@ public sealed class BiliDanmuClient : IDisposable
                 CurrentRoomTitle = roomInfo.Title;
                 CurrentAnchorName = roomInfo.AnchorName;
                 RoomInfoUpdated?.Invoke(roomInfo);
+                if (roomInfo.OnlineCount >= 0)
+                    RoomCountUpdated?.Invoke(roomInfo.OnlineCount);
 
                 ConnectionStateChanged?.Invoke("正在获取弹幕服务器...", false);
                 var serverInfo = await _api.GetDanmuInfoAsync(roomInfo.RealRoomId, ct).ConfigureAwait(false);
@@ -339,6 +343,7 @@ public sealed class BiliDanmuClient : IDisposable
                             return false;
 
                         if (reader.ValueSpan.StartsWith("DANMU_MSG"u8)) return true;
+                        if (_settings.ShowRoomCount && reader.ValueTextEquals("ONLINE_RANK_COUNT"u8)) return true;
                         if (_settings.ShowSuperChat && reader.ValueTextEquals("SUPER_CHAT_MESSAGE"u8)) return true;
                         if (_settings.ShowGift && reader.ValueTextEquals("SEND_GIFT"u8)) return true;
                         if (_settings.ShowGuard && reader.ValueTextEquals("GUARD_BUY"u8)) return true;
@@ -379,6 +384,8 @@ public sealed class BiliDanmuClient : IDisposable
 
                 if (cmd.StartsWith("DANMU_MSG", StringComparison.Ordinal))
                     HandleDanmuMsg(root);
+                else if (cmd == "ONLINE_RANK_COUNT")
+                    HandleOnlineRankCount(root);
                 else if (cmd == "SUPER_CHAT_MESSAGE")
                     HandleSuperChat(root);
                 else if (cmd == "SEND_GIFT")
@@ -396,6 +403,22 @@ public sealed class BiliDanmuClient : IDisposable
         catch
         {
             // Ignore single malformed JSON frame
+        }
+    }
+
+    private void HandleOnlineRankCount(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            return;
+
+        // Prefer real-time room online_count if present, otherwise fallback to count
+        if (data.TryGetProperty("online_count", out var oc) && oc.TryGetInt32(out int onlineCount))
+        {
+            RoomCountUpdated?.Invoke(onlineCount);
+        }
+        else if (data.TryGetProperty("count", out var cnt) && cnt.TryGetInt32(out int count))
+        {
+            RoomCountUpdated?.Invoke(count);
         }
     }
 

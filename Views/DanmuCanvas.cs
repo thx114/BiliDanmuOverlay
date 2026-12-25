@@ -17,6 +17,7 @@ public sealed class DanmuCanvas : FrameworkElement
     public const long FadeOutDurationMs = 450;
 
     private static readonly SolidColorBrush ShadowBrush = BrushCache.Get(225, 0, 0, 0);
+    private static readonly SolidColorBrush RoomCountBrush = BrushCache.Get(235, 241, 245, 249);
 
     private readonly List<DanmuMessage> _messages = new(32);
 
@@ -24,9 +25,16 @@ public sealed class DanmuCanvas : FrameworkElement
     private double _fontSize = 14.5;
     private bool _showMedal = true;
     private bool _showTimestamp = false;
+    private bool _showRoomCount = true;
     private int _maxMessages = 100;
     private double _lastRenderWidth = -1;
     private int _layoutVersion = 1;
+
+    private int _roomCount = -1;
+    private FormattedText? _roomCountMainFt;
+    private FormattedText? _roomCountShadowFt;
+    private int _roomCountLayoutVersion = -1;
+    private int _roomCountCachedValue = int.MinValue;
 
     public int MessageCount => _messages.Count;
 
@@ -36,7 +44,13 @@ public sealed class DanmuCanvas : FrameworkElement
         SnapsToDevicePixels = true;
     }
 
-    public void ApplyStyle(string fontFamily, double fontSize, bool showMedal, bool showTimestamp, int maxMessages)
+    public void ApplyStyle(
+        string fontFamily,
+        double fontSize,
+        bool showMedal,
+        bool showTimestamp,
+        bool showRoomCount,
+        int maxMessages)
     {
         _typeface = new Typeface(
             new FontFamily(string.IsNullOrWhiteSpace(fontFamily) ? "Microsoft YaHei UI" : fontFamily),
@@ -46,6 +60,7 @@ public sealed class DanmuCanvas : FrameworkElement
         _fontSize = fontSize;
         _showMedal = showMedal;
         _showTimestamp = showTimestamp;
+        _showRoomCount = showRoomCount;
         _maxMessages = maxMessages;
 
         while (_messages.Count > _maxMessages)
@@ -53,6 +68,14 @@ public sealed class DanmuCanvas : FrameworkElement
 
         _layoutVersion++;
         InvalidateVisual();
+    }
+
+    public void SetRoomCount(int count)
+    {
+        if (_roomCount == count) return;
+        _roomCount = count;
+        if (_showRoomCount)
+            InvalidateVisual();
     }
 
     public void AddMessage(DanmuMessage msg)
@@ -110,7 +133,8 @@ public sealed class DanmuCanvas : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (_messages.Count == 0) return;
+        bool drawCount = _showRoomCount && _roomCount >= 0;
+        if (_messages.Count == 0 && !drawCount) return;
 
         double width = ActualWidth;
         double height = ActualHeight;
@@ -123,12 +147,27 @@ public sealed class DanmuCanvas : FrameworkElement
         }
 
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double bottomY = height - 4;
+
+        // Persistent pure-digit room count anchored cleanly at the bottom-left (no label text, zero border)
+        if (drawCount)
+        {
+            EnsureRoomCountFormattedText(dpi);
+            if (_roomCountMainFt is not null && _roomCountShadowFt is not null)
+            {
+                double countY = height - _roomCountMainFt.Height - 2;
+                dc.DrawText(_roomCountShadowFt, new Point(8, countY + 1));
+                dc.DrawText(_roomCountMainFt, new Point(7, countY));
+                bottomY = countY - 4;
+            }
+        }
+
+        if (_messages.Count == 0) return;
+
         double maxTextWidth = Math.Max(40, width - 16);
         long now = Environment.TickCount64;
 
-        double bottomY = height - 4;
-
-        // Draw bottom-up so newest danmaku sit cleanly at the bottom and older ones drift upward
+        // Draw bottom-up so newest danmaku sit cleanly above the room count and older ones drift upward
         for (int i = _messages.Count - 1; i >= 0; i--)
         {
             var msg = _messages[i];
@@ -143,7 +182,7 @@ public sealed class DanmuCanvas : FrameworkElement
             double topY = bottomY - itemHeight;
 
             if (topY + itemHeight < 0)
-                break; // Remaining older items are above visible area
+                break;
 
             double alpha = 1.0;
             if (msg.ExpireAtTickMs > 0)
@@ -167,7 +206,6 @@ public sealed class DanmuCanvas : FrameworkElement
             double textX = 4 + padX;
             double textY = topY + padY;
 
-            // Crisp 1px shadow behind text -> legible on both bright and dark games with zero DropShadowEffect RAM!
             dc.DrawText(shadowText, new Point(textX + 1, textY + 1));
             dc.DrawText(mainText, new Point(textX, textY));
 
@@ -176,6 +214,47 @@ public sealed class DanmuCanvas : FrameworkElement
 
             bottomY = topY - 3;
         }
+    }
+
+    private void EnsureRoomCountFormattedText(double pixelsPerDip)
+    {
+        if (_roomCountLayoutVersion == _layoutVersion &&
+            _roomCountCachedValue == _roomCount &&
+            _roomCountMainFt is not null &&
+            _roomCountShadowFt is not null)
+        {
+            return;
+        }
+
+        string digits = _roomCount.ToString(CultureInfo.InvariantCulture);
+        double sz = Math.Max(11, _fontSize - 1.0);
+
+        _roomCountMainFt = new FormattedText(
+            digits,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            _typeface,
+            sz,
+            RoomCountBrush,
+            null,
+            TextFormattingMode.Display,
+            pixelsPerDip);
+        _roomCountMainFt.SetFontWeight(FontWeights.SemiBold);
+
+        _roomCountShadowFt = new FormattedText(
+            digits,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            _typeface,
+            sz,
+            ShadowBrush,
+            null,
+            TextFormattingMode.Display,
+            pixelsPerDip);
+        _roomCountShadowFt.SetFontWeight(FontWeights.SemiBold);
+
+        _roomCountCachedValue = _roomCount;
+        _roomCountLayoutVersion = _layoutVersion;
     }
 
     private void EnsureFormattedText(DanmuMessage msg, double maxTextWidth, double pixelsPerDip)
